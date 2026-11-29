@@ -98,7 +98,7 @@ export function AccountPanel({ session, onLogout, onSessionChange, hasPendingCha
           : <form ref={passwordForm} className="account-form" onSubmit={submitPassword} aria-busy={pending === "password"}>
             <input className="sr-only" type="email" name="username" autoComplete="username" value={session.user.email} readOnly tabIndex={-1} aria-hidden="true" />
             <PasswordField label="Current password" name="currentPassword" autoComplete="current-password" disabled={pending !== null} />
-            <PasswordField label="New password" name="newPassword" autoComplete="new-password" disabled={pending !== null} help="Use 12–128 characters. All previous browser sessions and assistant connections will end." />
+            <PasswordField label="New password" name="newPassword" autoComplete="new-password" disabled={pending !== null} help="Use 8–128 characters. All previous browser sessions and assistant connections will end." />
             <PasswordField label="Confirm new password" name="confirmPassword" autoComplete="new-password" disabled={pending !== null} />
             <div className="account-form__actions">
               <button type="submit" className="button button--primary" disabled={pending !== null || !online}>{pending === "password" ? "Saving…" : "Save password"}</button>

@@ -62,6 +62,37 @@ beforeEach(async () => {
 });
 
 describe("household email/password access", () => {
+  it("accepts ordinary eight-character passwords for setup, member creation, change and reset", async () => {
+    const owner = await api("/auth/setup", { name: "Home owner", email: "owner@example.com", password: "onlytext", setupToken: "test-setup-secret" });
+    expect(owner.status).toBe(201);
+    const ownerCookie = cookieOf(owner);
+    await login("owner@example.com", "onlytext");
+    const changed = await api("/auth/password", { currentPassword: "onlytext", newPassword: "12345678" }, ownerCookie);
+    expect(changed.status).toBe(200);
+    const changedCookie = cookieOf(changed);
+    await login("owner@example.com", "12345678");
+    expect((await api("/items", undefined, ownerCookie)).status).toBe(401);
+    const created = await api("/members", { name: "Housemate", email: "housemate@example.com", password: "onlytext", role: "member" }, changedCookie);
+    expect(created.status).toBe(201);
+    const { data: { member } } = await created.json<{ data: { member: MemberBody } }>();
+    const memberCookie = cookieOf(await login(member.email, "onlytext"));
+    expect((await api(`/members/${member.id}/password`, { password: "justtext" }, changedCookie)).status).toBe(200);
+    expect((await api("/items", undefined, memberCookie)).status).toBe(401);
+    expect((await api("/auth/login", { email: member.email, password: "onlytext" })).status).toBe(401);
+    await login(member.email, "justtext");
+  });
+
+  it("rejects fewer than eight characters in every new-password flow without replacing credentials", async () => {
+    expect((await api("/auth/setup", { name: "Home owner", email: "owner@example.com", password: "sevenxx", setupToken: "test-setup-secret" })).status).toBe(400);
+    const cookie = cookieOf(await setup());
+    expect((await api("/members", { name: "Housemate", email: "short@example.com", password: "sevenxx" }, cookie)).status).toBe(400);
+    expect((await api("/auth/password", { currentPassword: password, newPassword: "sevenxx" }, cookie)).status).toBe(400);
+    const member = await addMember(cookie);
+    expect((await api(`/members/${member.id}/password`, { password: "sevenxx" }, cookie)).status).toBe(400);
+    await login("owner@example.com", password);
+    await login(member.email, password);
+  });
+
   it("refuses legacy writes without the expected member so old tabs cannot borrow a new cookie", async () => {
     const cookie = cookieOf(await setup());
     const response = await exports.default.fetch(new Request(`${origin}/api/v1/items`, {

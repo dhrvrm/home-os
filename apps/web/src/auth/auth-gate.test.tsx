@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getAuthStatus, logout, type AuthSession } from "@/lib/auth";
+import { getAuthStatus, logout, type AuthSession, type AuthStatus } from "@/lib/auth";
 import { APIError } from "@/lib/api";
 import { createLocalItem } from "@/offline/commands";
 import { homeOSDatabase } from "@/offline/db";
@@ -15,7 +15,7 @@ const bob: AuthSession = { sessionId: "b".repeat(32), user: { id: "bob", househo
 
 vi.mock("@/lib/auth", () => ({ getAuthStatus: vi.fn(), logout: vi.fn() }));
 vi.mock("@/components/inventory-app", () => ({ InventoryApp: ({ session, onLogout }: { session: AuthSession; onLogout: () => Promise<void> }) => <div>Open {session.user.name}<input aria-label="Unsaved note" defaultValue="" /><button onClick={() => void onLogout().catch(() => {})}>Sign out test</button></div> }));
-vi.mock("@/components/auth-screen", () => ({ AuthScreen: ({ setupRequired, onAuthenticated, message }: { setupRequired: boolean; onAuthenticated: (session: AuthSession) => Promise<void>; message?: string }) => <div>{setupRequired ? "Set up test" : "Sign in test"}<p>{message}</p><button onClick={() => void onAuthenticated(alice).catch(() => {})}>Sign in Alice</button><button onClick={() => void onAuthenticated(bob).catch(() => {})}>Sign in Bob</button></div> }));
+vi.mock("@/components/auth-screen", () => ({ AuthScreen: ({ setupRequired, onAuthenticated, message }: { setupRequired: boolean; onAuthenticated: (session: AuthSession) => Promise<void>; message?: string }) => <div>{setupRequired ? "Set up test" : "Sign in test"}<p>{message}</p><input aria-label="Sign-in email" /><input aria-label="Sign-in password" type="password" /><button onClick={() => void onAuthenticated(alice).catch(() => {})}>Sign in Alice</button><button onClick={() => void onAuthenticated(bob).catch(() => {})}>Sign in Bob</button></div> }));
 
 beforeEach(async () => {
   vi.mocked(getAuthStatus).mockReset();
@@ -165,7 +165,9 @@ describe("member access gate", () => {
     expect(await screen.findByText("Sign in test")).toBeInTheDocument();
     vi.mocked(getAuthStatus).mockRejectedValue(new APIError("Offline", "offline"));
     fireEvent(window, new Event("online"));
-    expect(await screen.findByRole("button", { name: "Retry connection" })).toBeInTheDocument();
+    expect(await screen.findByText(/Connect to the internet to check your sign-in/)).toBeInTheDocument();
+    expect(screen.getByText("Sign in test")).toBeInTheDocument();
+    expect(readSavedSession()).toBeNull();
     expect(screen.queryByText("Open Alice")).not.toBeInTheDocument();
   });
 
@@ -177,6 +179,74 @@ describe("member access gate", () => {
     fireEvent(window, new Event("focus"));
     await waitFor(() => expect(getAuthStatus).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByLabelText("Unsaved note")).toHaveValue("Keep this draft"));
+  });
+
+  it.each([false, true])("keeps the unauthenticated form mounted through return checks (setup: %s)", async (setupRequired) => {
+    const status = { setupRequired, setupAvailable: true, session: null };
+    vi.mocked(getAuthStatus).mockResolvedValue(status);
+    render(<AuthGate />);
+    await screen.findByText(setupRequired ? "Set up test" : "Sign in test");
+    const email = screen.getByLabelText("Sign-in email");
+    const password = screen.getByLabelText("Sign-in password");
+    fireEvent.change(email, { target: { value: "draft@example.test" } });
+    fireEvent.change(password, { target: { value: "draft-password" } });
+    for (const [target, event] of [[window, "focus"], [document, "visibilitychange"], [window, "online"]] as const) {
+      let finish!: (value: AuthStatus) => void;
+      vi.mocked(getAuthStatus).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      fireEvent(target, new Event(event));
+      expect(screen.getByLabelText("Sign-in email")).toBe(email);
+      expect(password).toBeInTheDocument();
+      expect(password).toHaveValue("draft-password");
+      await act(async () => { finish(status); });
+      expect(screen.getByLabelText("Sign-in email")).toBe(email);
+      expect(email).toHaveValue("draft@example.test");
+      expect(password).toHaveValue("draft-password");
+    }
+    expect(readSavedSession()).toBeNull();
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("draft-password");
+  });
+
+  it.each([new APIError("Offline", "offline"), new TypeError("Failed to fetch")])("keeps a sign-in draft after a transport failure: %s", async (error) => {
+    const status = { setupRequired: false, setupAvailable: true, session: null };
+    vi.mocked(getAuthStatus).mockResolvedValue(status);
+    render(<AuthGate />);
+    const password = await screen.findByLabelText("Sign-in password");
+    fireEvent.change(password, { target: { value: "keep-this-password" } });
+    vi.mocked(getAuthStatus).mockRejectedValueOnce(error);
+    fireEvent(window, new Event("focus"));
+    await screen.findByText(/Connect to the internet to check your sign-in/);
+    expect(screen.getByLabelText("Sign-in password")).toBe(password);
+    expect(password).toHaveValue("keep-this-password");
+    expect(readSavedSession()).toBeNull();
+    vi.mocked(getAuthStatus).mockResolvedValue(status);
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(screen.queryByText(/Connect to the internet to check your sign-in/)).not.toBeInTheDocument());
+    expect(password).toHaveValue("keep-this-password");
+  });
+
+  it("does not preserve the old draft after an unobserved access boundary change and transport failure", async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue({ setupRequired: false, setupAvailable: true, session: null });
+    render(<AuthGate />);
+    const password = await screen.findByLabelText("Sign-in password");
+    let fail!: (error: Error) => void;
+    vi.mocked(getAuthStatus).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    fireEvent(window, new Event("focus"));
+    publishAccessBoundary("signed-out");
+    await act(async () => { fail(new TypeError("Failed to fetch")); });
+    expect(await screen.findByRole("button", { name: "Retry connection" })).toBeInTheDocument();
+    expect(password).not.toBeInTheDocument();
+    expect(readSavedSession()).toBeNull();
+  });
+
+  it("replaces the sign-in draft when a return check establishes access", async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue({ setupRequired: false, setupAvailable: true, session: null });
+    render(<AuthGate />);
+    const password = await screen.findByLabelText("Sign-in password");
+    fireEvent.change(password, { target: { value: "draft-password" } });
+    vi.mocked(getAuthStatus).mockResolvedValue({ setupRequired: false, setupAvailable: true, session: alice });
+    fireEvent(window, new Event("focus"));
+    expect(await screen.findByText("Open Alice")).toBeInTheDocument();
+    expect(password).not.toBeInTheDocument();
   });
 
   it("clears an unowned legacy cache before a different member can import it", async () => {

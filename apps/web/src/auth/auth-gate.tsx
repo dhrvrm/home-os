@@ -109,19 +109,23 @@ export function AuthGate() {
   const verifyAccess = useCallback(async () => {
     if (transition.current) return;
     const ticket = ++sequence.current;
+    let requestBoundary: string | null = null;
     const current = sessionRef.current;
     const sharedMember = boundaryMember();
     const background = !!current && activeMemberId() === current.user.id && sessionIsCurrent(current) && boundaryState() === "ready"
       && (!sharedMember || (sharedMember.id === current.user.id && sharedMember.householdId === current.user.householdId));
     if (!background) {
       lockHouseholdWork();
-      setState({ kind: "checking" });
+      // A return check must not unmount transient sign-in/setup input.
+      // Confirmed access changes below still replace the form.
+      setState((previous) => previous.kind === "login" ? previous : { kind: "checking" });
     }
     try {
       let status: AuthStatus | null = null;
       let acceptedBoundary: string | null = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         const before = readAccessBoundary();
+        requestBoundary = before;
         const candidate = await getAuthStatus();
         if (!mounted.current || ticket !== sequence.current) return;
         if (before === readAccessBoundary()) {
@@ -171,9 +175,11 @@ export function AuthGate() {
       } else {
         lockHouseholdWork();
         sessionRef.current = null;
-        setState({ kind: "error", message: transportFailure(error)
-          ? "Connect to the internet to sign in. An unexpired saved sign-in is required to open Home OS offline."
-          : error instanceof Error ? error.message : "Home OS could not check your sign-in. Try again." });
+        setState((previous) => previous.kind === "login" && transportFailure(error) && readAccessBoundary() === requestBoundary
+          ? { ...previous, message: "Connect to the internet to check your sign-in. Your form is kept for retry." }
+          : { kind: "error", message: transportFailure(error)
+            ? "Connect to the internet to sign in. An unexpired saved sign-in is required to open Home OS offline."
+            : error instanceof Error ? error.message : "Home OS could not check your sign-in. Try again." });
       }
     }
   }, [admitSession, showLogin]);

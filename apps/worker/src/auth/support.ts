@@ -4,7 +4,7 @@ import { createId } from "../platform/ids";
 import type { AuthContext } from "./session";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
-export const passwordSchema = z.string().min(12, "Use at least 12 characters.").max(128, "Use at most 128 characters.");
+export const passwordSchema = z.string().min(8, "Use at least 8 characters.").max(128, "Use at most 128 characters.");
 export const nameSchema = z.string().trim().min(1).max(80);
 export function accessAudit(context: AuthContext, actorId: string, entityId: string, action: string, acceptedPasswordHash?: string, command?: CommandContext): D1PreparedStatement {
   return context.env.DB.prepare(

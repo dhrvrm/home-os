@@ -26,7 +26,7 @@ it("shows exact equal shares, payer remainder, dirty-dismiss choice and a durabl
   expect(fetch).toHaveBeenCalledTimes(1);
   cleanup();
   render(<EntryDialog user={user} members={members} onClose={close} onAccepted={vi.fn()} />);
-  expect(await screen.findByRole("heading", { name: "Save outcome unknown" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Save outcome unknown" })).toHaveFocus());
   expect(screen.queryByLabelText("Description")).not.toBeInTheDocument();
   fireEvent(window, new Event("online"));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
