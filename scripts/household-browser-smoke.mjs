@@ -286,6 +286,44 @@ try {
   const page = context.pages()[0] || (await context.newPage());
   observe(page);
   await page.goto(`${origin}/?view=menu`);
+  await check("returning to setup or sign-in keeps the draft and selected form", async () => {
+    async function returnToForm(fields) {
+      let release;
+      let requested = false;
+      const held = new Promise((resolve) => { release = resolve; });
+      const statusRoute = async (route) => {
+        requested = true;
+        await held;
+        await route.continue();
+      };
+      await page.route("**/api/v1/auth/status", statusRoute);
+      try {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await expect.poll(() => requested, { timeout: 5000 }).toBe(true);
+        // Assert while the access response is held, when a remount used to
+        // replace the entire form with the checking screen.
+        for (const [label, value] of fields)
+          await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
+        await Promise.all([
+          page.waitForResponse((result) => new URL(result.url()).pathname === "/api/v1/auth/status"),
+          Promise.resolve().then(release),
+        ]);
+      } finally {
+        release();
+        await page.unroute("**/api/v1/auth/status", statusRoute);
+      }
+      for (const [label, value] of fields)
+        await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
+    }
+    const setupFields = [["Your name", owner.name], ["Email", owner.email], ["Password", owner.password], ["Confirm password", owner.password], ["Home setup code", setupToken]];
+    for (const [label, value] of setupFields)
+      await page.getByLabel(label, { exact: true }).fill(value);
+    await returnToForm(setupFields);
+    await page.getByRole("button", { name: "Sign in instead", exact: true }).click();
+    await returnToForm([["Email", owner.email], ["Password", owner.password]]);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back to home setup", exact: true }).click();
+  });
   await check("first owner setup and preserved menu destination", async () => {
     await page.getByLabel("Your name", { exact: true }).fill(owner.name);
     await page.getByLabel("Email", { exact: true }).fill(owner.email);
