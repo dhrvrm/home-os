@@ -269,7 +269,11 @@ try {
     await expect(updateButton).toBeEnabled();
     assert.equal((await stored()).operations.length, 0);
     assert.equal(await oldWorker.evaluate('BUILD.version'), oldBuild);
+    // The current account heading is already visible before the update reload.
+    // Wait for the new document before another navigation can race that reload.
+    const updateReload = page.waitForEvent('load');
     await updateButton.click();
+    await updateReload;
     await expect(page.getByRole('heading', { name: 'Connect an assistant', exact: true })).toBeVisible();
     await expect.poll(async () => oldWorker.evaluate('BUILD.version').catch(() => null)).toBe(null);
     await page.goto(origin + '/?view=inventory');
