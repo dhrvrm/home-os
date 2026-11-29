@@ -13,12 +13,12 @@ const evidenceDir = path.join(root, "test-results/household");
 const owner = {
   name: "Browser owner",
   email: "owner@browser.test",
-  password: "browser fixture owner passphrase",
+  password: "onlytext", // Eight-character, lowercase-only fixture exercises native setup validation.
 };
 const coowner = {
   name: "Second browser owner",
   email: "coowner@browser.test",
-  password: "second browser fixture passphrase",
+  password: "12345678", // Numeric-only fixture exercises the same policy for added members.
 };
 const setupToken = "browser-fixture-setup-code";
 const channel =

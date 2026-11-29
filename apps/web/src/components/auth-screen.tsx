@@ -61,7 +61,7 @@ export function AuthScreen({ setupRequired, setupAvailable, message, onAuthentic
           : <form className="auth-form" onSubmit={submit} aria-busy={pending}>
             {settingUp && <label className="field auth-field"><span>Your name</span><input name="name" autoComplete="name" required maxLength={80} disabled={pending} /></label>}
             <label className="field auth-field"><span>Email</span><input name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={254} disabled={pending} /></label>
-            <PasswordField label="Password" name="password" autoComplete={settingUp ? "new-password" : "current-password"} disabled={pending} help={settingUp ? "Use 12–128 characters. A few words work well." : undefined} />
+            <PasswordField label="Password" name="password" autoComplete={settingUp ? "new-password" : "current-password"} disabled={pending} help={settingUp ? "Use 8–128 characters. No special characters required." : undefined} />
             {settingUp && <>
               <PasswordField label="Confirm password" name="confirmPassword" autoComplete="new-password" disabled={pending} />
               <div className="field auth-field"><label htmlFor="home-setup-code">Home setup code</label><input id="home-setup-code" name="setupToken" type="password" autoComplete="off" required maxLength={256} disabled={pending} aria-describedby="setup-code-help" /><small className="auth-help" id="setup-code-help">The private setup code from the person setting up this home. Used only for the first owner.</small></div>

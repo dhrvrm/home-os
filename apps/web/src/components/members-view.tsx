@@ -137,7 +137,7 @@ export function MembersView({ currentUser, action, memberId }: { currentUser: Au
           <label className="field auth-field"><span>Name</span><input name="name" required maxLength={80} disabled={pending} autoComplete="name" autoFocus /></label>
           <label className="field auth-field"><span>Email</span><input name="email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={254} disabled={pending} /></label>
           <label className="field auth-field"><span>Access</span><select name="role" defaultValue="member" disabled={pending}><RoleOptions /></select><small className="auth-help">Members update household data. Owners also manage accounts. Viewers read shared data and manage their own reminders and connections.</small></label>
-          <PasswordField label="Initial password" name="password" autoComplete="new-password" disabled={pending} help="Use 12–128 characters and share it privately. They can change it in Account." />
+          <PasswordField label="Initial password" name="password" autoComplete="new-password" disabled={pending} help="Use 8–128 characters and share it privately. They can change it in Account." />
           <PasswordField label="Confirm initial password" name="confirmPassword" autoComplete="new-password" disabled={pending} />
           {formError && <p className="form-error" role="alert">{formError}</p>}
           <div className="account-form__actions"><button type="submit" className="button button--primary" disabled={pending || !online}>{pending ? "Creating…" : "Create member"}</button><button type="button" className="button button--quiet" onClick={closeEditor} disabled={pending}>Cancel</button></div>
@@ -175,7 +175,7 @@ export function MembersView({ currentUser, action, memberId }: { currentUser: Au
               <h4>{member.hasLogin ? "Reset" : "Set"} {member.name}’s password</h4>
               <form className="account-form" onSubmit={(event) => void submitPassword(event, member)} aria-busy={pending} aria-label={`Password for ${member.name}`}>
                 <p className="account-description">Their existing browser sessions and assistant connections will end. Share the new password privately.</p>
-                <PasswordField label={`New password for ${member.name}`} name="password" autoComplete="new-password" disabled={pending} help="Use 12–128 characters." />
+                <PasswordField label={`New password for ${member.name}`} name="password" autoComplete="new-password" disabled={pending} help="Use 8–128 characters." />
                 <PasswordField label={`Confirm new password for ${member.name}`} name="confirmPassword" autoComplete="new-password" disabled={pending} />
                 {formError && <p className="form-error" role="alert">{formError}</p>}
                 <div className="account-form__actions"><button type="submit" className="button button--primary" disabled={pending || !online}>{pending ? "Saving…" : "Save new password"}</button><button type="button" className="button button--quiet" onClick={closeEditor} disabled={pending}>Cancel</button></div>

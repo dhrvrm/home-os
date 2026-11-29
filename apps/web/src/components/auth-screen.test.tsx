@@ -18,10 +18,32 @@ describe("AuthScreen", () => {
     expect(screen.getByText(/Stay signed in until you sign out/)).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "username");
     expect(screen.getByLabelText("Password", { exact: true })).toHaveAttribute("autocomplete", "current-password");
+    expect(screen.getByLabelText("Password", { exact: true })).not.toHaveAttribute("minlength");
     await userEvent.type(screen.getByLabelText("Email"), "asha@example.com");
     await userEvent.type(screen.getByLabelText("Password", { exact: true }), "my-long-password");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(login).toHaveBeenCalledWith({ email: "asha@example.com", password: "my-long-password" });
+    expect(accepted).toHaveBeenCalledWith(session);
+  });
+
+  it("accepts an ordinary eight-character setup password without composition requirements", async () => {
+    const accepted = vi.fn();
+    render(<AuthScreen setupRequired setupAvailable onAuthenticated={accepted} />);
+    const password = screen.getByLabelText("Password", { exact: true });
+    const confirmation = screen.getByLabelText("Confirm password");
+    for (const field of [password, confirmation]) {
+      expect(field).toHaveAttribute("minlength", "8");
+      expect(field).toHaveAttribute("maxlength", "128");
+      expect(field).not.toHaveAttribute("pattern");
+    }
+    expect(screen.getByText(/Use 8–128 characters/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your name"), "Asha");
+    await userEvent.type(screen.getByLabelText("Email"), "asha@example.com");
+    await userEvent.type(password, "onlytext");
+    await userEvent.type(confirmation, "onlytext");
+    await userEvent.type(screen.getByLabelText("Home setup code"), "trusted-setup-code");
+    await userEvent.click(screen.getByRole("button", { name: "Set up your home" }));
+    expect(setupOwner).toHaveBeenCalledWith({ name: "Asha", email: "asha@example.com", password: "onlytext", setupToken: "trusted-setup-code" });
     expect(accepted).toHaveBeenCalledWith(session);
   });
 
